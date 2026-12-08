@@ -106,6 +106,32 @@ class ExecutableTest(unittest.TestCase):
     def test_shell_out(self):
         self.assertEqual("executed\n", shell_out('echo executed'))
 
+    def test_uncollected_stderr_does_not_block(self):
+        """A command writing more stderr than the pipe buffer holds must
+        still complete, and must still hand back its stdout, when stderr is
+        not being collected.
+        """
+        # 1 MiB, comfortably past the 64 KiB default Linux pipe buffer
+        cmd = ("/bin/bash -c 'head -c 1048576 /dev/zero | tr \"\\0\" E >&2; "
+               "echo executed'")
+        result = sos_get_command_output(cmd, timeout=30, stderr=False)
+        self.assertEqual(result['status'], 0)
+        self.assertEqual(result['output'], "executed\n")
+
+    def test_uncollected_stderr_is_not_in_output(self):
+        """Output must carry stdout alone when stderr is not collected."""
+        cmd = "/bin/bash -c 'echo noise >&2; echo executed'"
+        result = sos_get_command_output(cmd, timeout=30, stderr=False)
+        self.assertEqual(result['status'], 0)
+        self.assertEqual(result['output'], "executed\n")
+
+    def test_collected_stderr_is_merged(self):
+        """With stderr collected it is still merged into stdout."""
+        cmd = "/bin/bash -c 'echo noise >&2'"
+        result = sos_get_command_output(cmd, timeout=30, stderr=True)
+        self.assertEqual(result['status'], 0)
+        self.assertEqual(result['output'], "noise\n")
+
 
 class FindTest(unittest.TestCase):
 

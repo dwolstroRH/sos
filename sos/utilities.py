@@ -10,7 +10,8 @@ import os
 import pwd
 import re
 import inspect
-from subprocess import Popen, PIPE, STDOUT, SubprocessError, TimeoutExpired
+from subprocess import (Popen, PIPE, STDOUT, DEVNULL, SubprocessError,
+                        TimeoutExpired)
 import logging
 import fnmatch
 import errno
@@ -409,7 +410,12 @@ def sos_get_command_output(command, timeout=TIMEOUT_DEFAULT, stderr=False,
     start = time.monotonic()
     try:
         with Popen(expanded_args, shell=False, stdin=_stdin, stdout=_output,
-                   stderr=STDOUT if stderr else PIPE,
+                   # When stderr is not collected it must be discarded by the
+                   # kernel, not sent to a pipe. Nothing here ever reads a
+                   # stderr pipe, so a child writing past the pipe buffer
+                   # (64 KiB on Linux) would block in write() until the
+                   # timeout killed it, losing its stdout as well.
+                   stderr=STDOUT if stderr else DEVNULL,
                    bufsize=-1, env=cmd_env, close_fds=True,
                    preexec_fn=_child_prep_fn) as p:
             stdin_writer = None
